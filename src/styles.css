@@ -335,11 +335,90 @@ textarea:focus-visible {
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 
-.viewCard img {
+.processedImage {
+  aspect-ratio: 4 / 3;
+  background:
+    linear-gradient(45deg, rgba(148, 163, 184, 0.15) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(148, 163, 184, 0.15) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(148, 163, 184, 0.15) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(148, 163, 184, 0.15) 75%);
+  background-position:
+    0 0,
+    0 10px,
+    10px -10px,
+    -10px 0;
+  background-size: 20px 20px;
+  border: 1px solid #d1dbe8;
+  border-radius: 14px;
+  overflow: hidden;
+  position: relative;
+  width: 100%;
+}
+
+.processedImageCompact {
   aspect-ratio: 1;
   border-radius: 10px;
-  object-fit: cover;
   width: 72px;
+}
+
+.processedImage img {
+  display: block;
+  height: 100%;
+  object-fit: contain;
+  width: 100%;
+}
+
+.imageLabels {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  left: 8px;
+  position: absolute;
+  top: 8px;
+  z-index: 1;
+}
+
+.processedImageCompact .imageLabels {
+  gap: 2px;
+  left: 4px;
+  top: 4px;
+}
+
+.imageLabel {
+  backdrop-filter: blur(6px);
+  background: rgba(15, 23, 42, 0.78);
+  border-radius: 999px;
+  color: #f8fafc;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  max-width: calc(100% - 16px);
+  overflow: hidden;
+  padding: 3px 7px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.processedImageCompact .imageLabel {
+  font-size: 0.48rem;
+  padding: 2px 5px;
+}
+
+.imageLabel.projectionLabel {
+  background: rgba(37, 99, 235, 0.82);
+}
+
+.processedGallery {
+  display: grid;
+  gap: 10px;
+}
+
+.processedGallery h3 {
+  color: #111827;
+  font-size: 1rem;
+  letter-spacing: -0.02em;
+  margin: 0;
 }
 
 .viewCard span {
