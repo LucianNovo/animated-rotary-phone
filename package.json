@@ -1,0 +1,35 @@
+{
+  "name": "sheet-metal-reverse-engineer",
+  "version": "1.0.0",
+  "description": "Client-side workspace for reverse engineering adjustable sheet metal products from uploaded views.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LucianNovo/animated-rotary-phone.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/LucianNovo/animated-rotary-phone/issues"
+  },
+  "homepage": "https://github.com/LucianNovo/animated-rotary-phone#readme",
+  "dependencies": {
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "three": "^0.184.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "@types/three": "^0.184.1",
+    "@vitejs/plugin-react": "^6.0.2",
+    "typescript": "^6.0.3",
+    "vite": "^8.0.16"
+  }
+}
