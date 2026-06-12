@@ -1,5 +1,7 @@
 export type ViewKind = 'isometric' | 'perspective' | 'front' | 'side' | 'top' | 'schematic';
 
+export type ProjectionKind = 'isometric' | 'perspective' | 'orthographic' | 'schematic';
+
 export type CropRect = {
   x: number;
   y: number;
@@ -13,6 +15,14 @@ export type UploadedImage = {
   src: string;
   width: number;
   height: number;
+};
+
+export type OrientationAnalysis = {
+  orientation: ViewKind;
+  projection: ProjectionKind;
+  orientationLabel: string;
+  projectionLabel: string;
+  crop: CropRect;
 };
 
 export type CameraPose = {
@@ -30,6 +40,8 @@ export type ProductView = {
   crop: CropRect;
   src: string;
   cameraPose: CameraPose;
+  orientationLabel: string;
+  projectionLabel: string;
 };
 
 export type Hole = {

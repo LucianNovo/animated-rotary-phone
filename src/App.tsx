@@ -1,26 +1,19 @@
 import { useMemo, useState } from 'react';
 import { SheetMetalViewer } from './SheetMetalViewer';
-import { clampCrop, cropImage, fileToUploadedImage } from './imageTools';
+import { fileToUploadedImage, processUploadedImage } from './imageTools';
 import { cameraPresets, defaultModel, generateOpenScad } from './sheetMetal';
-import type { CameraPose, CropRect, ProductView, SheetMetalModel, UploadedImage, ViewKind } from './types';
+import type { CameraPose, ProductView, SheetMetalModel, ViewKind } from './types';
 
-const initialCrop: CropRect = { x: 0, y: 0, width: 100, height: 100 };
 const viewKinds: ViewKind[] = ['isometric', 'perspective', 'front', 'side', 'top', 'schematic'];
 
 export default function App() {
-  const [images, setImages] = useState<UploadedImage[]>([]);
   const [views, setViews] = useState<ProductView[]>([]);
-  const [selectedImageId, setSelectedImageId] = useState<string>('');
   const [selectedViewId, setSelectedViewId] = useState<string>('');
-  const [crop, setCrop] = useState<CropRect>(initialCrop);
-  const [viewKind, setViewKind] = useState<ViewKind>('isometric');
-  const [viewName, setViewName] = useState('Primary view');
   const [model, setModel] = useState<SheetMetalModel>(() => defaultModel());
   const [pose, setPose] = useState<CameraPose>(cameraPresets.isometric);
   const [overlayOpacity, setOverlayOpacity] = useState(0.45);
-  const [status, setStatus] = useState('Upload images to begin extracting product views.');
+  const [status, setStatus] = useState('Upload images to begin automatic cropping and orientation labeling.');
 
-  const selectedImage = images.find((image) => image.id === selectedImageId);
   const selectedView = views.find((view) => view.id === selectedViewId);
   const openScad = useMemo(() => generateOpenScad(model), [model]);
 
@@ -29,82 +22,53 @@ export default function App() {
       return;
     }
 
-    setStatus('Reading images and creating initial full-frame views...');
+    setStatus('Processing images: auto-cropping content and detecting orientation...');
     const uploaded = await Promise.all(
       Array.from(fileList)
         .filter((file) => file.type.startsWith('image/'))
         .map((file) => fileToUploadedImage(file)),
     );
 
-    const autoViews = await Promise.all(
-      uploaded.map(async (image, index) => {
-        const kind = guessKind(image.name);
-        const cameraPose = cameraPresets[kind] ?? cameraPresets.perspective;
+    const processedViews = await Promise.all(
+      uploaded.map(async (image) => {
+        const { analysis, croppedSrc } = await processUploadedImage(image);
+        const cameraPose = cameraPresets[analysis.orientation] ?? cameraPresets.perspective;
+
         return {
           id: crypto.randomUUID(),
           imageId: image.id,
-          name: `${image.name} full view`,
-          kind,
-          crop: initialCrop,
-          src: await cropImage(image, initialCrop),
+          name: image.name,
+          kind: analysis.orientation,
+          crop: analysis.crop,
+          src: croppedSrc,
           cameraPose,
+          orientationLabel: analysis.orientationLabel,
+          projectionLabel: analysis.projectionLabel,
         } satisfies ProductView;
       }),
     );
 
-    setImages((current) => [...current, ...uploaded]);
-    setViews((current) => [...current, ...autoViews]);
+    setViews((current) => [...current, ...processedViews]);
 
-    if (!selectedImageId && uploaded[0]) {
-      setSelectedImageId(uploaded[0].id);
+    if (!selectedViewId && processedViews[0]) {
+      setSelectedViewId(processedViews[0].id);
+      setPose(processedViews[0].cameraPose);
     }
 
-    if (!selectedViewId && autoViews[0]) {
-      setSelectedViewId(autoViews[0].id);
-      setPose(autoViews[0].cameraPose);
-    }
-
-    setViewName(uploaded.length > 1 ? `View ${views.length + uploaded.length + 1}` : 'Cropped view');
-    setStatus(`Imported ${uploaded.length} image${uploaded.length === 1 ? '' : 's'} and created full-frame views.`);
-  }
-
-  async function saveCropAsView() {
-    if (!selectedImage) {
-      setStatus('Select or upload an image before saving a cropped view.');
-      return;
-    }
-
-    const safeCrop = clampCrop(crop);
-    const src = await cropImage(selectedImage, safeCrop);
-    const newView: ProductView = {
-      id: crypto.randomUUID(),
-      imageId: selectedImage.id,
-      name: viewName.trim() || `${selectedImage.name} crop`,
-      kind: viewKind,
-      crop: safeCrop,
-      src,
-      cameraPose: { ...pose },
-    };
-
-    setViews((current) => [...current, newView]);
-    setSelectedViewId(newView.id);
-    setPose(newView.cameraPose);
-    setStatus(`Saved "${newView.name}" as a cropped ${viewKind} view.`);
+    setStatus(
+      `Processed ${uploaded.length} image${uploaded.length === 1 ? '' : 's'} with automatic crops and orientation labels.`,
+    );
   }
 
   function selectView(view: ProductView) {
     setSelectedViewId(view.id);
-    setSelectedImageId(view.imageId);
-    setCrop(view.crop);
-    setViewKind(view.kind);
-    setViewName(`${view.name} copy`);
     setPose(view.cameraPose);
-    setStatus(`Aligned render camera to "${view.name}" and overlaid its crop.`);
+    setStatus(`Aligned render camera to "${view.name}" (${view.orientationLabel}, ${view.projectionLabel}).`);
   }
 
   function saveCameraToSelectedView() {
     if (!selectedView) {
-      setStatus('Select a cropped view before saving camera alignment.');
+      setStatus('Select a processed view before saving camera alignment.');
       return;
     }
 
@@ -117,12 +81,7 @@ export default function App() {
   function applyPreset(kind: ViewKind) {
     const preset = cameraPresets[kind] ?? cameraPresets.perspective;
     setPose(preset);
-    setViewKind(kind);
-    setStatus(`Applied ${kind} camera preset. Fine-tune it and save it to a cropped view if needed.`);
-  }
-
-  function updateCropField(field: keyof CropRect, value: number) {
-    setCrop((current) => clampCrop({ ...current, [field]: value }));
+    setStatus(`Applied ${kind} camera preset. Fine-tune it and save it to the selected view if needed.`);
   }
 
   function updateModelNumber(field: NumericModelField, value: number) {
@@ -169,8 +128,9 @@ export default function App() {
           <p className="eyebrow">Parametric CAD from product images</p>
           <h1>Sheet Metal Reverse Engineer</h1>
           <p>
-            Upload isometric photos, perspective photos, and dimensioned schematics; crop every relevant view; then align
-            the adjustable 3D model camera to each cropped source image for overlay validation.
+            Upload isometric photos, perspective photos, and dimensioned schematics. Each image is auto-cropped to its
+            content, labeled with orientation and projection type, then used to align the adjustable 3D model camera for
+            overlay validation.
           </p>
         </div>
         <div className="statusCard">
@@ -181,86 +141,17 @@ export default function App() {
 
       <section className="workspace">
         <aside className="panel sourcePanel">
-          <SectionTitle step="1" title="Upload and crop source views" />
+          <SectionTitle step="1" title="Upload and auto-process views" />
           <label className="dropZone">
             <input type="file" accept="image/*" multiple onChange={(event) => void handleUpload(event.target.files)} />
             <span>Upload photos or schematics</span>
-            <small>Multiple image files are supported. Each upload also creates a full-frame view.</small>
+            <small>
+              Images are automatically cropped to their content and labeled with orientation and projection type.
+            </small>
           </label>
-
-          <label className="field">
-            Source image
-            <select value={selectedImageId} onChange={(event) => setSelectedImageId(event.target.value)}>
-              <option value="">No image selected</option>
-              {images.map((image) => (
-                <option key={image.id} value={image.id}>
-                  {image.name} ({image.width}x{image.height})
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <div className="cropPreview">
-            {selectedImage ? (
-              <>
-                <img src={selectedImage.src} alt={selectedImage.name} />
-                <div
-                  className="cropBox"
-                  style={{
-                    left: `${crop.x}%`,
-                    top: `${crop.y}%`,
-                    width: `${crop.width}%`,
-                    height: `${crop.height}%`,
-                  }}
-                />
-              </>
-            ) : (
-              <div className="emptyState">Upload an image to see the crop frame.</div>
-            )}
-          </div>
-
-          <div className="cropControls">
-            <RangeField label="Crop X" value={crop.x} max={99} onChange={(value) => updateCropField('x', value)} />
-            <RangeField label="Crop Y" value={crop.y} max={99} onChange={(value) => updateCropField('y', value)} />
-            <RangeField
-              label="Crop width"
-              value={crop.width}
-              min={1}
-              max={100}
-              onChange={(value) => updateCropField('width', value)}
-            />
-            <RangeField
-              label="Crop height"
-              value={crop.height}
-              min={1}
-              max={100}
-              onChange={(value) => updateCropField('height', value)}
-            />
-          </div>
-
-          <div className="twoColumn">
-            <label className="field">
-              View name
-              <input value={viewName} onChange={(event) => setViewName(event.target.value)} />
-            </label>
-            <label className="field">
-              View type
-              <select value={viewKind} onChange={(event) => setViewKind(event.target.value as ViewKind)}>
-                {viewKinds.map((kind) => (
-                  <option key={kind} value={kind}>
-                    {kind}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          <button className="primaryButton" type="button" onClick={() => void saveCropAsView()}>
-            Save cropped view
-          </button>
 
           <div className="viewList">
-            <h3>Cropped views</h3>
+            <h3>Processed views</h3>
             {views.length ? (
               views.map((view) => (
                 <button
@@ -269,17 +160,41 @@ export default function App() {
                   className={`viewCard ${selectedViewId === view.id ? 'selected' : ''}`}
                   onClick={() => selectView(view)}
                 >
-                  <img src={view.src} alt={view.name} />
+                  <ProcessedImage
+                    src={view.src}
+                    alt={view.name}
+                    orientationLabel={view.orientationLabel}
+                    projectionLabel={view.projectionLabel}
+                    compact
+                  />
                   <span>
                     <strong>{view.name}</strong>
-                    <small>{view.kind} view - click to overlay and align camera</small>
+                    <small>
+                      {view.orientationLabel} · {view.projectionLabel} — click to overlay and align camera
+                    </small>
                   </span>
                 </button>
               ))
             ) : (
-              <p className="hint">No cropped views yet. Upload an image or save a crop.</p>
+              <p className="hint">No processed views yet. Upload images to auto-crop and label them.</p>
             )}
           </div>
+
+          {views.length ? (
+            <div className="processedGallery">
+              <h3>Processed image preview</h3>
+              {selectedView ? (
+                <ProcessedImage
+                  src={selectedView.src}
+                  alt={selectedView.name}
+                  orientationLabel={selectedView.orientationLabel}
+                  projectionLabel={selectedView.projectionLabel}
+                />
+              ) : (
+                <p className="hint">Select a processed view to preview it.</p>
+              )}
+            </div>
+          ) : null}
         </aside>
 
         <section className="panel modelPanel">
@@ -354,9 +269,9 @@ export default function App() {
           <div className="calibrationBox">
             <h3>Reverse-engineering workflow</h3>
             <ol>
-              <li>Crop each product view from the uploaded images.</li>
+              <li>Upload product images; each one is auto-cropped and orientation-labeled.</li>
               <li>Use schematic dimensions to update the parametric fields and holes.</li>
-              <li>Select each cropped view, pick or tune the camera, and save the camera alignment.</li>
+              <li>Select each processed view, pick or tune the camera, and save the camera alignment.</li>
               <li>Compare the translucent source crop against the generated model from the same perspective.</li>
             </ol>
           </div>
@@ -434,6 +349,30 @@ export default function App() {
 
 type NumericModelField = Exclude<keyof SheetMetalModel, 'material' | 'holes'>;
 
+function ProcessedImage({
+  src,
+  alt,
+  orientationLabel,
+  projectionLabel,
+  compact = false,
+}: {
+  src: string;
+  alt: string;
+  orientationLabel: string;
+  projectionLabel: string;
+  compact?: boolean;
+}) {
+  return (
+    <div className={`processedImage ${compact ? 'processedImageCompact' : ''}`}>
+      <img src={src} alt={alt} />
+      <div className="imageLabels" aria-label={`${orientationLabel}, ${projectionLabel}`}>
+        <span className="imageLabel orientationLabel">{orientationLabel}</span>
+        <span className="imageLabel projectionLabel">{projectionLabel}</span>
+      </div>
+    </div>
+  );
+}
+
 function SectionTitle({ step, title }: { step: string; title: string }) {
   return (
     <div className="sectionTitle">
@@ -490,14 +429,4 @@ function RangeField({
       />
     </label>
   );
-}
-
-function guessKind(fileName: string): ViewKind {
-  const normalized = fileName.toLowerCase();
-  if (normalized.includes('iso')) return 'isometric';
-  if (normalized.includes('front')) return 'front';
-  if (normalized.includes('side') || normalized.includes('right') || normalized.includes('left')) return 'side';
-  if (normalized.includes('top') || normalized.includes('plan')) return 'top';
-  if (normalized.includes('schem') || normalized.includes('drawing') || normalized.includes('dim')) return 'schematic';
-  return 'perspective';
 }
