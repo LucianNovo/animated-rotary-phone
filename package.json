@@ -4,9 +4,9 @@
   "description": "Client-side workspace for reverse engineering adjustable sheet metal products from uploaded views.",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --host 0.0.0.0",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview --host 0.0.0.0"
   },
   "repository": {
     "type": "git",

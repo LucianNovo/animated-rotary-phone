@@ -18,8 +18,18 @@ npm install
 npm run dev
 ```
 
+The dev server binds to `0.0.0.0` so cloud workspaces can expose it through a forwarded port. Open the forwarded URL for port `5173` from your editor or cloud environment.
+
 ## Build
 
 ```bash
 npm run build
 ```
+
+To inspect the production build locally:
+
+```bash
+npm run preview
+```
+
+Preview also binds to `0.0.0.0`; open the forwarded preview URL printed for the configured port.
